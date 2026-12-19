@@ -218,15 +218,18 @@ Reference: [mcp-server-siri-shortcuts](https://github.com/dvcrn/mcp-server-siri-
 
 ## Suggested implementation order
 
-1. Durable conversation storage and history management.
-2. Message actions, revisions, and export/import.
-3. Markdown/code-block polish and prompt templates.
-4. Configurable OpenAI-compatible endpoint profiles.
-5. Connect to vMLX over the local network.
-6. Two-model comparison and web sources.
-7. Read-aloud, Skills, and optional app lock.
-8. Tool/MCP integrations and a desktop companion.
-9. Reassess local inference only after the legacy app and remote-provider layer are stable.
+1. Establish the tested device/resource matrix and baseline performance measurements, especially on the iPhone 4S.
+2. Add the reproducible device-profile IPA build script, validation checks, size reports, and separate release artifacts.
+3. Optimize the existing chat path for low RAM, CPU, GPU, storage, network, and small-screen constraints.
+4. Improve durable conversation storage and history management.
+5. Add message actions, revisions, and export/import.
+6. Polish Markdown/code-block rendering and add prompt templates.
+7. Implement configurable OpenAI-compatible endpoint profiles.
+8. Connect to vMLX over the local network.
+9. Add two-model comparison and web sources.
+10. Add read-aloud, Skills, and optional app lock.
+11. Add permissioned tool/MCP integrations, including the optional jailbreak automation bridge, and a desktop companion.
+12. Reassess local inference only after the legacy app and remote-provider layer are stable.
 
 ## Reference links
 
