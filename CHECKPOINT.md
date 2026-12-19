@@ -134,7 +134,7 @@ These source changes have not yet been compiled with a legacy Xcode or tested ag
 - Commit [`3535614`](https://github.com/Gabe284/legacyAI/commit/35356140d81e00320e3a9fce759e118879d0b528): replaced the unconditional template `XCTFail` with seven tests covering valid text-message conversion, malformed/empty text responses, missing image data, non-string Base64 and invalid Base64.
 - Commit [`ca083a0`](https://github.com/Gabe284/legacyAI/commit/ca083a0f3c3da885d8f4a27b3fb9c69819f0ca53): fixed the test target's `GCC_PREFIX_HEADER`, which pointed to non-existent `ChatGPT/ChatGPT-Prefix.pch`; it now references the checked-in `ChatGPT/SupportingFiles/ChatGPT-Prefix.pch`.
 - Commit [`634e013`](https://github.com/Gabe284/legacyAI/commit/634e01396f9d06c3dcdbef754bb4f1113bbf64db): CI now fails if the placeholder test returns or these basic converter test cases disappear, and validates the test prefix-header path.
-- Hosted audit run [50472352587](https://github.com/Gabe284/legacyAI/actions/runs/50472352587) passed on commit `634e013`.
+- Hosted audit run [50472454385](https://github.com/Gabe284/legacyAI/actions/runs/50472454385) passed on commit `6309ac4` after the workflow cache-key and deterministic Release output-path refinements.
 
 The tests are source-authored but have **not** been compiled or run under XCTest. This checkpoint does not claim test runtime success.
 
@@ -154,12 +154,12 @@ Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit sc
 - Added `.github/workflows/legacy-build.yml`: GitHub-hosted Linux static audit on pushes to `master` and pull requests targeting `master`.
 - Added `scripts/audit_legacy.py`: validates checked-in property lists and expected iPhone/ARMv7 project configuration, and surfaces known unresolved risks as warnings.
 - Added a manual-only ARMv7 IPA job for a dedicated macOS runner labeled `legacy-xcode13-armv7`. It refuses Xcode 14 or later, builds Release with code signing disabled, verifies the ARMv7 executable and minimum OS, packages an IPA, and uploads SHA-256/build manifest files.
-- Added an Xcode DerivedData cache keyed by OS, Xcode version, iPhoneOS SDK version, and source/project content.
+- Added an Xcode DerivedData cache keyed by OS/runner architecture, Xcode version, iPhoneOS SDK version, and source/project content; the IPA packager now uses the exact `Release-iphoneos/ChatGPT.app` output path.
 - Added `BUILDING.md` with runner registration, dispatch, cache, artifact, and security guidance; added weekly GitHub Actions Dependabot updates.
 
 **Security boundary:** the privileged macOS job only runs after an explicit `workflow_dispatch` from `master`; pull-request code never runs on that runner. Configure the `legacy-macos-build` environment with reviewer approval and a `master` branch rule before using it. GitHub strongly cautions against self-hosted runners on public repositories; this manual gate reduces but does not eliminate risk.
 
-**Verification status:** multiple GitHub-hosted source/plist audit runs have passed, most recently run [50472352587](https://github.com/Gabe284/legacyAI/actions/runs/50472352587). The privileged macOS IPA job was skipped on push as designed. No self-hosted macOS runner has been registered or manually dispatched, so there is still no IPA artifact, proof that the Xcode targets compile, or iPhone 4S runtime test. The workflow does not run XCTest yet.
+**Verification status:** multiple GitHub-hosted source/plist audit runs have passed, most recently run [50472454385](https://github.com/Gabe284/legacyAI/actions/runs/50472454385). The privileged macOS IPA job was skipped on push as designed. No self-hosted macOS runner has been registered or manually dispatched, so there is still no IPA artifact, proof that the Xcode targets compile, or iPhone 4S runtime test. The workflow does not run XCTest yet.
 
 The image upload ordering and MIME mismatch have been fixed in code, the default plain-HTTP update check has been disabled, and response-converter tests have replaced the unconditional XCTest failure. The unlinked legacy cURL source remains for cleanup after confirming no build configuration or compatibility path still needs it.
 
