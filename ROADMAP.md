@@ -30,6 +30,17 @@ legacyAI must remain usable on devices with very different hardware budgets. Tre
 - [ ] **GPU:** prefer lightweight UIKit rendering; keep blur, transparency, animated effects, and large compositing surfaces optional; avoid decoding full-resolution images just to show thumbnails.
 - [ ] **Storage:** store conversations incrementally, enforce configurable cache/attachment limits, clean temporary files, compress exported archives, and avoid bundling model weights or unnecessary assets in the base app.
 - [ ] **Bandwidth:** keep API payloads proportionate, resize/compress images before upload, avoid sending redundant conversation history where provider semantics permit, and provide clear progress/failure handling for slow connections.
+- [ ] **Image efficiency (dedicated workstream):**
+  - Maintain separate budgets for bundled app artwork, user-uploaded images, model-generated images, and cached thumbnails. Do not treat these as one image pipeline.
+  - Resize images to the actual display or upload dimensions before decoding/encoding at full resolution. Generate small thumbnails for history and defer full-resolution loading until a user opens an image.
+  - Choose formats by content and compatibility: JPEG for photographic images, PNG when lossless quality or transparency is required, and avoid converting everything to PNG. Prefer formats supported by the oldest target iOS version; treat WebP/HEIF/AVIF as optional only when a tested decoder or a safe fallback is available.
+  - For API uploads, apply configurable maximum dimensions and quality, strip unnecessary EXIF/GPS metadata, correct orientation, and avoid re-encoding an image repeatedly. Preserve the original when the user explicitly requests it or when conversion would damage important detail/transparency.
+  - For bundled assets, remove unused resolutions and duplicate artwork, use vector assets only where the deployment toolchain and runtime support them, and produce only the scale variants needed by each device profile.
+  - Use content-aware compression and sensible quality targets; measure visual quality as well as byte savings. Avoid blindly lowering JPEG quality or shrinking images below the model's useful input resolution.
+  - Downsample generated images for previews and store/download the original only when requested. Offer a lower-resolution option for slow connections and low-storage devices.
+  - Cache by stable image identity and target size, use bounded disk and memory caches, evict old entries, and never keep multiple full-size decoded copies alive unnecessarily.
+  - Record original/optimized dimensions, format, and byte size where useful; expose the resulting upload size before sending large images and handle compression failures without losing the source image.
+  - Add automated tests for format decoding on supported OS versions, orientation, transparency, alpha edges, color fidelity, large-image memory pressure, and expected size budgets. Include representative small, medium, and large source images in the test fixtures.
 - [ ] **Display:** support the actual screen sizes, pixel scales, orientations, safe layout areas, and text sizes of supported devices. Use responsive layouts and appropriately sized assets rather than assuming a modern iPhone screen.
 - [ ] **Graceful degradation:** advanced rendering, image features, tool integrations, and other costly capabilities must be optional and fail closed when unsupported; basic text chat should remain lightweight.
 
