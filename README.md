@@ -11,6 +11,10 @@ ChatGPT for Legacy iOS is a client for older versions of iOS that allow you to i
 | Compatible  | 6.x  | None |
 | Compatible  | 7.x  | None |
 | Compatible  | 8+  | Not optimized for iPhone 6 and 6+ |
+## Development roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the prioritized feature plan, inspiration from CubicLM, vMLX, and MLC LLM, and compatibility notes for legacy devices.
+
 # How do I log in?
 Logging into ChatGPT for Legacy iOS is only possible via an API key. That API key can be obtained from https://platform.openai.com/ and depending on what you want to do, or if you're doing this for the first time it can cost money. Please read through OpenAI's API platform for more information.
 
