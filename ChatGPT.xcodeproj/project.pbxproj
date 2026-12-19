@@ -84,11 +84,6 @@
 		5B203AD92D3C4ABA004EEA20 /* BarButton@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 5B203AD52D3C4ABA004EEA20 /* BarButton@2x.png */; };
 		5B203ADA2D3C4ABA004EEA20 /* BarButtonPressed.png in Resources */ = {isa = PBXBuildFile; fileRef = 5B203AD62D3C4ABA004EEA20 /* BarButtonPressed.png */; };
 		5B203ADB2D3C4ABA004EEA20 /* BarButtonPressed@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 5B203AD72D3C4ABA004EEA20 /* BarButtonPressed@2x.png */; };
-		5B25FC0E2DB2425400876480 /* NSURLConnection+FoundationCompletions.m in Sources */ = {isa = PBXBuildFile; fileRef = 5B25FBFE2DB2425400876480 /* NSURLConnection+FoundationCompletions.m */; };
-		5B25FC0F2DB2425400876480 /* libcrypto.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5B25FC0A2DB2425400876480 /* libcrypto.a */; };
-		5B25FC102DB2425400876480 /* libcurl.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5B25FC0B2DB2425400876480 /* libcurl.a */; };
-		5B25FC112DB2425400876480 /* libssl.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5B25FC0C2DB2425400876480 /* libssl.a */; };
-		5B25FC122DB2425400876480 /* libz.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5B25FC0D2DB2425400876480 /* libz.a */; };
 		5B2E21CB2D354DEC0085E7BB /* TRMalleableFrameView.m in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E21CA2D354DEC0085E7BB /* TRMalleableFrameView.m */; };
 		5B6296652D711517001D3C63 /* CGWelcomeController.m in Sources */ = {isa = PBXBuildFile; fileRef = 5B6296642D711517001D3C63 /* CGWelcomeController.m */; };
 		5B6BAE2D2D69DDAE00B5E63B /* loadingToast.png in Resources */ = {isa = PBXBuildFile; fileRef = 5B6BAE2C2D69DDAE00B5E63B /* loadingToast.png */; };
@@ -296,12 +291,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5B25FC102DB2425400876480 /* libcurl.a in Frameworks */,
 				49A1BBC92D351874002D9D00 /* CoreGraphics.framework in Frameworks */,
-				5B25FC112DB2425400876480 /* libssl.a in Frameworks */,
 				49A1BBCB2D351874002D9D00 /* UIKit.framework in Frameworks */,
-				5B25FC0F2DB2425400876480 /* libcrypto.a in Frameworks */,
-				5B25FC122DB2425400876480 /* libz.a in Frameworks */,
 				49A1BBC72D351874002D9D00 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -965,7 +956,6 @@
 				5B7FCE3D2D6B077100DF4899 /* APLSlideMenuViewController.m in Sources */,
 				5B6296652D711517001D3C63 /* CGWelcomeController.m in Sources */,
 				0AF6A7392D8CBF070060F3F8 /* CGAImageAttachment.m in Sources */,
-				5B25FC0E2DB2425400876480 /* NSURLConnection+FoundationCompletions.m in Sources */,
 				5B0D4FE52D50019D0042D50A /* Base64.m in Sources */,
 				49A1BC272D352569002D9D00 /* CGAPICommunicator.m in Sources */,
 				5B7FCE452D6B6C0600DF4899 /* CGConversationElementCell.m in Sources */,
@@ -1106,14 +1096,9 @@
 				GCC_PREFIX_HEADER = "ChatGPT/SupportingFiles/ChatGPT-Prefix.pch";
 				INFOPLIST_FILE = "ChatGPT/SupportingFiles/ChatGPT-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 5.0;
-				LIBRARY_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/ChatGPT/Libraries/SSL",
-					/Users/virtuellady/Downloads/WOW,
-				);
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos7.1;
+				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
 				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = "armv7 armv7s";
@@ -1130,14 +1115,9 @@
 				GCC_PREFIX_HEADER = "ChatGPT/SupportingFiles/ChatGPT-Prefix.pch";
 				INFOPLIST_FILE = "ChatGPT/SupportingFiles/ChatGPT-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 5.0;
-				LIBRARY_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/ChatGPT/Libraries/SSL",
-					/Users/virtuellady/Downloads/WOW,
-				);
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos7.1;
+				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
 				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = "armv7 armv7s";
