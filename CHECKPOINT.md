@@ -60,7 +60,7 @@ Apple documents that Xcode 14 removed 32-bit iOS build support and that iOS 10 w
 
 ### High priority
 
-1. **Image upload race:** `send:` starts Base64 encoding asynchronously, but starts the chat API request immediately. The request can serialize the conversation before `imageHash` has been populated, omitting the selected image. Make image preparation finish before dispatching the request, without blocking the main thread.
+1. **Image upload race — code-level fix committed:** `send:` now waits for background resizing/JPEG/Base64 preparation before starting the chat request, and sends a shallow snapshot of the message array. The full-size preview is replaced by a resized image (maximum edge 1280 px) once encoding succeeds. This has passed the hosted static audit but still needs API and physical iPhone 4S testing.
 2. **TLS and API validation:** after moving to Foundation networking, test the OpenAI endpoint on the actual device and validate status codes, malformed JSON, empty `choices`/`data` arrays, missing response fields, timeout behavior, and certificate-chain handling.
 3. **Remove unconditional failing test stub:** `ChatGPTTests/ChatGPTTests.m` contains `XCTFail(@"No implementation...")`. A test run currently fails by design; replace it with meaningful tests before enabling a mandatory test gate.
 4. **Build compatibility:** verify the target with the chosen legacy Xcode, SDK, and ARMv7 static dependencies. A project setting alone does not demonstrate that the app compiles or launches.
@@ -69,8 +69,8 @@ Apple documents that Xcode 14 removed 32-bit iOS build support and that iOS 10 w
 
 - Conversation persistence currently uses `NSTemporaryDirectory()`. Move saved chats to a durable app-owned directory and validate migration from existing temporary JSON files.
 - `loadConversations` reads every conversation and decodes embedded Base64 images at once. Move toward lazy image decoding, small thumbnails, and bounded memory/disk caches.
-- User image attachment encoding currently uses `UIImagePNGRepresentation`, while the API payload labels the Base64 as JPEG. Implement format-correct, size-limited JPEG encoding for photo uploads; preserve PNG when alpha/lossless content is needed.
-- The image attachment Base64 string and decoded UIImage can be held at the same time. Reduce overlapping full-size buffers and avoid repeatedly decoding the same images.
+- User photo attachments are now resized to a maximum 1280-pixel edge and JPEG-encoded at quality 0.72 before Base64 encoding, matching the existing `image/jpeg` data URI. Transparent images are composited onto white; preserving alpha with PNG remains a future enhancement.
+- The encoded Base64 and reduced preview coexist in message memory until cleanup; continue measuring memory use and avoid unnecessary duplicate buffers or repeated decoding.
 - API calls use synchronous connection calls on background queues. Add explicit request timeouts, cancellation/state handling, HTTP response inspection, and controlled retries.
 - Account avatar downloads use `dataWithContentsOfURL:` without an explicit size or timeout policy.
 - API keys are stored in `NSUserDefaults`; migrate credentials to Keychain-compatible storage with a safe migration path.
@@ -91,7 +91,7 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 
 ## Next actions
 
-1. Fix the asynchronous image encoding/request ordering and correct JPEG/PNG MIME handling.
+1. Add focused tests for image resizing, JPEG serialization, and request ordering; verify attachment uploads against the API and on the iPhone 4S.
 2. Add defensive response parsing and networking timeouts/cancellation.
 3. Replace the placeholder XCTest failure with meaningful unit tests for row mapping, image serialization, and response parsing.
 4. Add the Actions workflow and cache-safe build pipeline with a protected/trusted macOS runner for the ARMv7 job.
@@ -106,7 +106,7 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 | Roadmap and feature priorities | Documented |
 | Chat row lookup optimization | Committed; not yet device-benchmarked |
 | Removal of insecure custom cURL backend from target | Committed; runtime TLS still needs device testing |
-| Image upload ordering | Known bug; not fixed |
+| Image upload ordering and JPEG MIME | Code-level fix committed; device/API verification pending |
 | Persistent conversation storage | Not implemented |
 | Meaningful XCTest coverage | Not implemented; placeholder test fails |
 | GitHub Actions and caches | Not implemented |
@@ -128,7 +128,7 @@ Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit sc
 
 **Not yet verified:** no self-hosted runner has been registered or run in this task. The workflow and static audit files are committed, but there is no successful Actions run, no IPA artifact, no proof that the project compiles with the selected legacy Xcode, and no iPhone 4S runtime test. The current XCTest placeholder remains; the workflow intentionally does not run the test target.
 
-The audit script is also expected to warn about the known image encoding/request-ordering issue, the plain-HTTP optional update-check endpoint, and the template XCTest failure. Those remain release blockers rather than being suppressed.
+The image upload ordering and MIME mismatch have since been fixed in code. The default plain-HTTP update check has also been disabled. The audit should continue to surface the template XCTest failure and any remaining unlinked legacy cURL source as warnings; the source code and update-check behavior still need a full release review.
 
 ## Updated verification status
 
@@ -139,6 +139,6 @@ The audit script is also expected to warn about the known image encoding/request
 | DerivedData cache | Configured; cache hit unverified until first rerun |
 | Build instructions and runner security guidance | Documented |
 | ARMv7 IPA artifact | Not built |
-| Image upload ordering/MIME handling | Known bug; not fixed in this checkpoint |
+| Image upload ordering/MIME handling | Implemented with resized JPEG; API/device verification pending |
 | API response validation and timeout handling | Not implemented |
 | Physical iPhone 4S testing | Not performed |
