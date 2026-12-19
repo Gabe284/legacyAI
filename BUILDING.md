@@ -44,4 +44,4 @@ GitHub warns that self-hosted runners can be persistently compromised by untrust
 
 - No IPA is considered verified until a workflow run succeeds on the configured legacy Mac and the artifact is installed and exercised on the physical iPhone 4S running iOS 9.3.6.
 - The existing XCTest target still contains a template `XCTFail`; tests are not run by this first workflow.
-- TLS behavior against current API endpoints, image upload handling, API response validation, and on-device memory use remain separate verification tasks.
+- TLS behavior against current API endpoints, the revised image upload path, API response validation, and on-device memory use still require runtime verification. The legacy plain-HTTP update check is disabled by default.
