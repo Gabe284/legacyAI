@@ -301,58 +301,108 @@
     return allDeleted;
 }
 + (CGMessage*)convertTextCompletionResponse:(NSDictionary*)jsonMessage {
-    NSDictionary *firstChoice = jsonMessage[@"choices"][0];
-    NSDictionary *messageDict = firstChoice[@"message"];
-    
+    if (![jsonMessage isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+
+    id choicesValue = jsonMessage[@"choices"];
+    if (![choicesValue isKindOfClass:[NSArray class]] || [choicesValue count] == 0) {
+        return nil;
+    }
+
+    id firstChoice = [choicesValue objectAtIndex:0];
+    if (![firstChoice isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+
+    id messageValue = firstChoice[@"message"];
+    if (![messageValue isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+
+    id contentValue = messageValue[@"content"];
+    if (![contentValue isKindOfClass:[NSString class]]) {
+        return nil;
+    }
+
     CGMessage *newAssistantResponseMessage = CGMessage.new;
-    
     newAssistantResponseMessage.author = @"ChatGPT";
-    newAssistantResponseMessage.content = [messageDict objectForKey:@"content"];
-    newAssistantResponseMessage.role = [messageDict objectForKey:@"role"];
-    if(VERSION_MIN(@"7.0")) {
+    newAssistantResponseMessage.content = (NSString *)contentValue;
+
+    id roleValue = messageValue[@"role"];
+    newAssistantResponseMessage.role = [roleValue isKindOfClass:[NSString class]]
+        ? (NSString *)roleValue
+        : @"assistant";
+
+    if (VERSION_MIN(@"7.0")) {
         newAssistantResponseMessage.avatar = [UIImage imageNamed:@"iOS7AssistantAvatar"];
     } else {
         newAssistantResponseMessage.avatar = [UIImage imageNamed:@"defaultAssistantAvatar"];
     }
-    newAssistantResponseMessage.type = 2; //AI Message is 2, user 1, errors 3
+    newAssistantResponseMessage.type = 2;
     newAssistantResponseMessage.indestructible = YES;
-    
-    float contentWidth = UIScreen.mainScreen.bounds.size.width - 63;
-    CGSize textSize = [newAssistantResponseMessage.content sizeWithFont:[UIFont systemFontOfSize:15] constrainedToSize:CGSizeMake(contentWidth, MAXFLOAT) lineBreakMode:NSLineBreakByWordWrapping];
-    newAssistantResponseMessage.contentHeight = textSize.height + 50;
 
+    float contentWidth = UIScreen.mainScreen.bounds.size.width - 63;
+    CGSize textSize = [newAssistantResponseMessage.content sizeWithFont:[UIFont systemFontOfSize:15]
+                                                     constrainedToSize:CGSizeMake(contentWidth, MAXFLOAT)
+                                                         lineBreakMode:NSLineBreakByWordWrapping];
+    newAssistantResponseMessage.contentHeight = textSize.height + 50;
     return newAssistantResponseMessage;
 }
 
 + (CGMessage*)convertImageGenerationResponse:(NSDictionary*)jsonMessage {
-    NSDictionary *firstData = jsonMessage[@"data"][0];
-    
-    
+    if (![jsonMessage isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+
+    id dataValue = jsonMessage[@"data"];
+    if (![dataValue isKindOfClass:[NSArray class]] || [dataValue count] == 0) {
+        return nil;
+    }
+
+    id firstData = [dataValue objectAtIndex:0];
+    if (![firstData isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+
+    id encodedValue = firstData[@"b64_json"];
+    if (![encodedValue isKindOfClass:[NSString class]] || [encodedValue length] == 0) {
+        return nil;
+    }
+
+    NSData *imageData = [NSData dataWithBase64EncodedString:(NSString *)encodedValue];
+    UIImage *decodedImage = (imageData.length > 0) ? [UIImage imageWithData:imageData] : nil;
+    if (decodedImage == nil) {
+        return nil;
+    }
+
     CGMessage *newAssistantResponseMessage = CGMessage.new;
-    
     newAssistantResponseMessage.author = @"ChatGPT";
-    newAssistantResponseMessage.content = firstData[@"revised_prompt"];
-    newAssistantResponseMessage.imageHash = firstData[@"b64_json"];
-    
-    NSData *imageData = [NSData dataWithBase64EncodedString:firstData[@"b64_json"]];
-    newAssistantResponseMessage.imageAttachment = [UIImage imageWithData:imageData];
-    
+
+    id revisedPrompt = firstData[@"revised_prompt"];
+    newAssistantResponseMessage.content = [revisedPrompt isKindOfClass:[NSString class]]
+        ? (NSString *)revisedPrompt
+        : @"Image generated.";
+    newAssistantResponseMessage.imageHash = (NSString *)encodedValue;
+    newAssistantResponseMessage.imageAttachment = decodedImage;
     newAssistantResponseMessage.role = @"assistant";
-    if(VERSION_MIN(@"7.0")) {
+
+    if (VERSION_MIN(@"7.0")) {
         newAssistantResponseMessage.avatar = [UIImage imageNamed:@"iOS7AssistantAvatar"];
     } else {
         newAssistantResponseMessage.avatar = [UIImage imageNamed:@"defaultAssistantAvatar"];
     }
-    newAssistantResponseMessage.type = 2; //AI Message is 2, user 1, errors 3
+    newAssistantResponseMessage.type = 2;
     newAssistantResponseMessage.indestructible = YES;
-    
+
     float contentWidth = UIScreen.mainScreen.bounds.size.width - 63;
-    CGSize textSize = [newAssistantResponseMessage.content sizeWithFont:[UIFont systemFontOfSize:15] constrainedToSize:CGSizeMake(contentWidth, MAXFLOAT) lineBreakMode:NSLineBreakByWordWrapping];
+    CGSize textSize = [newAssistantResponseMessage.content sizeWithFont:[UIFont systemFontOfSize:15]
+                                                     constrainedToSize:CGSizeMake(contentWidth, MAXFLOAT)
+                                                         lineBreakMode:NSLineBreakByWordWrapping];
     newAssistantResponseMessage.contentHeight = textSize.height + 50;
-    
     return newAssistantResponseMessage;
-    
 }
+
 + (CGMessage*)loopErrorBack:(NSString*)errorMessage {
     CGMessage *newError = CGMessage.new;
     
