@@ -168,6 +168,17 @@ Reference: [MLC LLM repository](https://github.com/mlc-ai/mlc-llm)
 
 Important clarification: “cross-platform” does not mean that one universal executable or one model binary runs unchanged on every platform. The runtime and model artifacts must be built for the target platform and backend. MLC's published iOS path uses Metal; it should not be treated as a drop-in local runtime for the 32-bit iPhone 4S.
 
+### Siri Shortcuts MCP server — strongest idea for device automation
+
+Reference: [mcp-server-siri-shortcuts](https://github.com/dvcrn/mcp-server-siri-shortcuts)
+
+- Lists shortcuts and identifiers, opens a selected shortcut, and runs it with optional text or file input.
+- Can dynamically expose each discovered shortcut as a separate named MCP tool, making the available actions visible to the model instead of relying on one opaque generic command.
+- Supports a switch to disable dynamic tool generation and an option to inject the available shortcut list into the generic run-tool description.
+- The project is a macOS server that shells out to Apple's `shortcuts` CLI. It is **not itself a jailbreak tweak** and does not provide an iOS 9 implementation.
+- For legacyAI, adapt the dynamic-tool pattern to a separately installed jailbreak companion and a controlled allowlist of device actions. Do not assume Apple's modern Shortcuts app/framework exists on iOS 9.
+- The reference repository is GPL-3.0 licensed. Treat it as an architectural reference; review license compatibility before copying or adapting its source code directly.
+
 ## Suggested implementation order
 
 1. Durable conversation storage and history management.
