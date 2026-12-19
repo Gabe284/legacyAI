@@ -1,0 +1,177 @@
+# legacyAI — Feature Roadmap
+
+This roadmap collects candidate features for the legacyAI fork of [ChatGPT for Legacy iOS](https://github.com/bag-xml/ChatGPT-for-Legacy-iOS). It draws inspiration from [CubicLM](https://github.com/CubicLM/CubicLM), [vMLX / MLX Studio](https://github.com/jjang-ai/vmlx), and [MLC LLM / MLC Chat](https://github.com/mlc-ai/mlc-llm).
+
+The list is ordered roughly from **small, high-value improvements** to larger and more experimental work. It is a planning document, not a claim that these features are already implemented. Before each change, compare it with the current code so we extend existing functionality rather than duplicate it.
+
+## Project constraints and priorities
+
+- Preserve the original Objective-C / UIKit application and its legacy-device purpose.
+- Keep the original iOS 6+ compatibility goal where technically possible; use the jailbroken iPhone 4S on iOS 9.3.6 (32-bit ARMv7) as an important real-device test target.
+- Favor a small, responsive client that can use remote inference. Do not make modern local-LLM hardware a requirement for basic chat.
+- Make advanced features optional and degrade gracefully on older iOS releases, slower CPUs, and low-memory devices.
+- Keep API credentials out of logs and exported conversation files.
+
+## Priority 1 — quick, user-visible improvements
+
+These should be investigated first because they improve everyday use without requiring a new inference engine.
+
+- [ ] **Conversation library improvements**
+  - Store conversations durably in the app's Documents/Application Support area rather than relying on temporary storage.
+  - Add full-text search, rename, pin/favorite, and simple labels or folders.
+  - Add clear delete/confirmation behavior and a way to recover from accidental deletion where practical.
+- [ ] **Message actions**
+  - Copy and share a complete response or selected text.
+  - Regenerate a response.
+  - Edit and resubmit a previous user message.
+  - Keep earlier revisions accessible; optionally branch a conversation from an earlier message.
+- [ ] **Conversation export and backup**
+  - Export individual conversations as Markdown or plain text.
+  - Export/import a portable JSON archive, with validation and duplicate handling.
+  - Never include API keys or other credentials in an export.
+- [ ] **Better Markdown and code presentation**
+  - Improve headings, lists, links, block quotes, tables, and fenced code blocks within the limits of the existing renderer.
+  - Add syntax highlighting where it remains performant on older devices.
+  - Add one-tap code-block copying.
+- [ ] **Prompt templates**
+  - Include a small set of built-in prompts and allow users to save their own.
+  - Add a configurable global system prompt and, later, per-conversation instructions.
+- [ ] **Read responses aloud**
+  - Use the native speech APIs on OS versions that support them.
+  - Hide or disable the control cleanly on older unsupported versions.
+
+## Priority 2 — provider flexibility and local-network backends
+
+This is a particularly useful way to benefit from powerful modern hardware without trying to run large models on a legacy phone.
+
+- [ ] **Configurable API profiles**
+  - Allow a profile to define provider name, base URL, API key, model ID, and supported request options.
+  - Start with OpenAI-compatible chat-completions endpoints.
+  - Add a connection-test action and model discovery when the endpoint supports a models-list endpoint.
+  - Keep provider-specific request/response adapters separate; not every service that looks OpenAI-compatible is fully identical.
+- [ ] **Custom model and endpoint selector**
+  - Let the user choose a model per conversation and optionally pin a default model to that conversation.
+  - Remember the selected provider/model when reopening a chat.
+- [ ] **Connect to vMLX on a Mac**
+  - Add a custom endpoint profile for a vMLX server reachable over the local network.
+  - Allow the user to enter the Mac's LAN address and port rather than assuming the server is on the iPhone itself.
+  - Display connection status and useful errors when the Mac is asleep, unreachable, or has unloaded the requested model.
+  - This lets the iPhone act as a lightweight client while an Apple-silicon Mac performs inference.
+- [ ] **Additional provider adapters**
+  - Consider Anthropic-compatible and other popular APIs after the generic endpoint layer is stable.
+  - Make unsupported capabilities explicit instead of silently dropping images, tool calls, or generation parameters.
+
+## Priority 3 — distinctive chat features
+
+These ideas are especially notable in CubicLM and could make legacyAI more than a basic API chat window.
+
+- [ ] **Model comparison / Battle mode**
+  - Send one prompt to two configured models and show their answers together.
+  - Later, allow up to four contenders, including models served by a vMLX endpoint.
+  - Show elapsed time and, where available, tokens per second; avoid declaring a simplistic “winner” without explaining the scoring.
+- [ ] **Web-aware answers with visible sources**
+  - Add an optional URL-fetch action that retrieves page text and includes it as context.
+  - Show source titles/domains as tappable source chips below the answer.
+  - Clearly distinguish retrieved source material from model-generated statements.
+  - Prefer a trusted server-side fetch/proxy when old iOS TLS or website compatibility is a problem.
+- [ ] **Portable prompt Skills**
+  - Support user-imported Markdown prompt instructions, with preview, enable/disable, and delete controls.
+  - Begin with manual selection; later, optionally select relevant skills based on the prompt.
+  - Skills should be plain text instructions, not executable code.
+- [ ] **Per-chat model pinning and labels**
+  - Keep a conversation tied to its chosen provider/model unless the user changes it.
+  - Allow lightweight labels and filtering in the history drawer.
+- [ ] **Optional app lock**
+  - Consider a local passcode gate for private conversation history.
+  - Use device authentication only where available, with a fallback suitable for older devices.
+
+## Priority 4 — advanced integrations
+
+These are valuable, but they need more design, compatibility testing, and security review.
+
+- [ ] **Tool calling and MCP-style integrations**
+  - Add a permission/preview screen before enabling an external tool.
+  - Show exactly which tools are available to the model.
+  - Require confirmation for sensitive actions; limit tool input/output sizes and execution time.
+  - Keep credentials in secure storage and never insert them into model context.
+- [ ] **Code execution**
+  - Investigate an explicitly sandboxed execution service rather than running arbitrary model-generated commands inside the app.
+  - A remote runner or paired desktop service is more realistic than a local shell on an old iPhone.
+- [ ] **Richer image workflows**
+  - Improve image attachment and viewing.
+  - Use remote providers for vision and image generation/editing where supported.
+  - Keep large images compressed and make memory use configurable.
+- [ ] **Multi-language interface**
+  - Add translations incrementally, keeping the English strings as the source of truth.
+
+## Priority 5 — research: local inference and multi-platform architecture
+
+These are long-term experiments, not prerequisites for the legacy-device app.
+
+- [ ] **Optional local inference backend for capable devices**
+  - Evaluate llama.cpp and MLC LLM as separate backend candidates.
+  - Keep the UI and conversation format independent from the inference engine.
+  - Only expose a backend on devices/OS versions for which it can actually be built and accelerated.
+- [ ] **MLC-inspired build strategy**
+  - MLC LLM demonstrates a shared deployment engine with target-specific backends: Metal for Apple platforms, OpenCL for some Android GPUs, Vulkan/CUDA/ROCm on desktop platforms, and WebGPU/WASM in browsers.
+  - Adopt the architectural lesson—one application-facing interface with platform-specific implementations—rather than assuming one unchanged binary can execute everywhere.
+  - MLC's current iOS path is not a realistic baseline for the 32-bit iPhone 4S target; keep any MLC experiment separate from the ARMv7 legacy build.
+- [ ] **Desktop companion / remote inference service**
+  - Explore a companion service that exposes models on a Mac or PC through a documented HTTP API.
+  - Keep the iOS app a thin client and make the service independently useful to other clients.
+
+## What to borrow from each reference
+
+### CubicLM — strongest ideas for the chat experience
+
+Reference: [CubicLM source repository](https://github.com/CubicLM/CubicLM)
+
+- Rich conversation management: searchable multi-session history, message copy/share/regenerate/edit, revision history, and branching.
+- Model pinning per chat, chat labels, bulk selection, and export.
+- “Battle Arena” comparison of multiple models on the same prompt, with a live monitor.
+- Web fetching with visible source links.
+- Markdown-importable Skills and MCP server connections, including connection testing and a preview of exposed tools.
+- Read-aloud, optional app lock, and portable backup/restore.
+- Local GGUF/LiteRT inference and on-device image generation are interesting, but their GPU/RAM requirements make them a separate experiment for legacy iOS.
+
+### vMLX / MLX Studio — strongest ideas for a remote model host
+
+Reference: [vMLX repository](https://github.com/jjang-ai/vmlx) · [MLX Studio information](https://vmlx.net/)
+
+- A model browser and model/session manager.
+- Multiple loaded models exposed through one API gateway, selected by model name.
+- OpenAI-compatible and Anthropic-compatible APIs, plus tool calling and thinking-mode chat.
+- Separate Chat, Server, Image, Tools, and API views.
+- Model conversion, diagnostics, and image generation/editing.
+- Persistent prefix/KV caching and memory-aware scheduling for long conversations.
+
+For legacyAI, the most practical feature is **connecting to a vMLX server over Wi-Fi**. MLX itself is an Apple-silicon Mac inference stack, not an engine to embed in the ARMv7 iPhone app.
+
+### MLC LLM / MLC Chat — strongest ideas for portability
+
+Reference: [MLC LLM repository](https://github.com/mlc-ai/mlc-llm)
+
+- A common inference/deployment interface backed by platform-specific native GPU implementations.
+- Broad targets spanning iOS/iPadOS, Android, macOS, Linux/Windows, and browser deployment.
+- OpenAI-compatible interfaces exposed through several client environments.
+
+Important clarification: “cross-platform” does not mean that one universal executable or one model binary runs unchanged on every platform. The runtime and model artifacts must be built for the target platform and backend. MLC's published iOS path uses Metal; it should not be treated as a drop-in local runtime for the 32-bit iPhone 4S.
+
+## Suggested implementation order
+
+1. Durable conversation storage and history management.
+2. Message actions, revisions, and export/import.
+3. Markdown/code-block polish and prompt templates.
+4. Configurable OpenAI-compatible endpoint profiles.
+5. Connect to vMLX over the local network.
+6. Two-model comparison and web sources.
+7. Read-aloud, Skills, and optional app lock.
+8. Tool/MCP integrations and a desktop companion.
+9. Reassess local inference only after the legacy app and remote-provider layer are stable.
+
+## Reference links
+
+- [Original application](https://github.com/bag-xml/ChatGPT-for-Legacy-iOS)
+- [CubicLM](https://github.com/CubicLM/CubicLM)
+- [vMLX](https://github.com/jjang-ai/vmlx)
+- [MLC LLM](https://github.com/mlc-ai/mlc-llm)
