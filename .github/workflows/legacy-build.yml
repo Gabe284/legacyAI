@@ -1,0 +1,179 @@
+name: Legacy iOS build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      build_legacy_ipa:
+        description: Build an unsigned iPhone 4S ARMv7 IPA on the trusted macOS runner
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legacy-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Source and plist audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate legacy project assumptions
+        run: python3 scripts/audit_legacy.py
+
+      - name: Check audit script syntax
+        run: python3 -m py_compile scripts/audit_legacy.py
+
+  build-iphone4s:
+    name: Build iPhone 4S ARMv7 IPA
+    needs: audit
+    # Deliberately manual-only. Never execute repository code from pull requests
+    # or automatically on pushes on a privileged self-hosted Mac runner.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.build_legacy_ipa }}
+    runs-on: [self-hosted, macOS, legacy-xcode13-armv7]
+    environment: legacy-macos-build
+    timeout-minutes: 60
+    steps:
+      - name: Check out trusted master source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify legacy Xcode toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {print $2; exit}')"
+          if [[ -z "$XCODE_VERSION" ]]; then
+            echo "Unable to determine Xcode version." >&2
+            exit 1
+          fi
+          XCODE_MAJOR="${XCODE_VERSION%%.*}"
+          if (( XCODE_MAJOR >= 14 )); then
+            echo "Xcode ${XCODE_VERSION} is not suitable: Xcode 14 removed 32-bit iOS build support." >&2
+            echo "Install a compatible Xcode 13-era (or earlier) toolchain on this runner." >&2
+            exit 1
+          fi
+          IOS_SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "xcode_version=${XCODE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "ios_sdk_version=${IOS_SDK_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Using Xcode ${XCODE_VERSION}, iPhoneOS SDK ${IOS_SDK_VERSION}"
+
+      - name: Restore Xcode DerivedData cache
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/legacyAI
+          key: legacyAI-deriveddata-${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-ios-${{ steps.toolchain.outputs.ios_sdk_version }}-${{ hashFiles('ChatGPT.xcodeproj/project.pbxproj', 'ChatGPT/**/*') }}
+          restore-keys: |
+            legacyAI-deriveddata-${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-ios-${{ steps.toolchain.outputs.ios_sdk_version }}-
+
+      - name: Confirm ChatGPT target exists
+        run: xcodebuild -project ChatGPT.xcodeproj -list
+
+      - name: Build ARMv7 Release app
+        shell: bash
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$HOME/Library/Developer/Xcode/DerivedData/legacyAI"
+          mkdir -p "$DERIVED_DATA"
+          xcodebuild \
+            -project ChatGPT.xcodeproj \
+            -target ChatGPT \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$DERIVED_DATA" \
+            ARCHS=armv7 \
+            VALID_ARCHS=armv7 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$HOME/Library/Developer/Xcode/DerivedData/legacyAI"
+          APP_PATH="$(find "$DERIVED_DATA/Build/Products" -type d -name ChatGPT.app -print -quit)"
+          if [[ -z "$APP_PATH" || ! -d "$APP_PATH" ]]; then
+            echo "ChatGPT.app was not found in DerivedData." >&2
+            exit 1
+          fi
+
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")"
+          if [[ ! -f "$APP_PATH/$EXECUTABLE" ]]; then
+            echo "App executable not found: $EXECUTABLE" >&2
+            exit 1
+          fi
+          lipo -verify_arch armv7 "$APP_PATH/$EXECUTABLE"
+
+          python3 - "$APP_PATH/Info.plist" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              info = plistlib.load(handle)
+
+          minimum = info.get("MinimumOSVersion")
+          if not minimum:
+              raise SystemExit("Built Info.plist has no MinimumOSVersion.")
+          try:
+              version = tuple(int(part) for part in minimum.split("."))
+          except (AttributeError, ValueError):
+              raise SystemExit(f"Invalid MinimumOSVersion: {minimum!r}")
+          if version > (9, 3, 6):
+              raise SystemExit(f"MinimumOSVersion {minimum} is newer than iOS 9.3.6.")
+          capabilities = info.get("UIRequiredDeviceCapabilities", [])
+          if isinstance(capabilities, str):
+              capabilities = [capabilities]
+          if "armv7" not in capabilities:
+              raise SystemExit("Built app does not declare the armv7 device capability.")
+          print(f"Verified bundle {info.get('CFBundleIdentifier')} (minimum iOS {minimum})")
+          PY
+
+          OUTPUT="$RUNNER_TEMP/legacyAI-ipa"
+          PACKAGE_ROOT="$RUNNER_TEMP/legacyAI-package"
+          rm -rf "$OUTPUT" "$PACKAGE_ROOT"
+          mkdir -p "$OUTPUT" "$PACKAGE_ROOT/Payload"
+          ditto "$APP_PATH" "$PACKAGE_ROOT/Payload/ChatGPT.app"
+          (
+            cd "$PACKAGE_ROOT"
+            ditto -c -k --sequesterRsrc --keepParent Payload "$OUTPUT/legacyAI-iphone4s-ios9-armv7.ipa"
+          )
+          shasum -a 256 "$OUTPUT/legacyAI-iphone4s-ios9-armv7.ipa" > "$OUTPUT/SHA256SUMS.txt"
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Commit: $GITHUB_SHA"
+            echo "Xcode: ${{ steps.toolchain.outputs.xcode_version }}"
+            echo "iPhoneOS SDK: ${{ steps.toolchain.outputs.ios_sdk_version }}"
+            echo "Architecture: armv7"
+            echo "Minimum iOS: 9.3.6 or earlier"
+            cat "$OUTPUT/SHA256SUMS.txt"
+          } > "$OUTPUT/BUILD-MANIFEST.txt"
+
+      - name: Upload IPA and build manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: legacyAI-iphone4s-ios9-armv7-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/legacyAI-ipa/legacyAI-iphone4s-ios9-armv7.ipa
+            ${{ runner.temp }}/legacyAI-ipa/SHA256SUMS.txt
+            ${{ runner.temp }}/legacyAI-ipa/BUILD-MANIFEST.txt
+          if-no-files-found: error
+          retention-days: 14
