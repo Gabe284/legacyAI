@@ -97,6 +97,27 @@ def main() -> int:
         if "imageHash = encodedImage" in controller_text and "createChatCompletionwithContent:self.messages" in controller_text:
             warn("Review image upload ordering: ensure encoding completes before the API request serializes messages.")
 
+    if communicator.is_file():
+        api_text = communicator.read_text(encoding="utf-8", errors="replace")
+        require("request.timeoutInterval = 60.0;" in api_text,
+                "Chat completion requests must set an explicit timeout.")
+        require("request.timeoutInterval = 120.0;" in api_text,
+                "Image generation requests must set an explicit timeout.")
+        require("CGParseAPIResponse" in api_text and "CGHTTPStatusCode" in api_text,
+                "API requests must validate JSON responses and HTTP status codes.")
+        require("choices.count > 0" in api_text and "images.count > 0" in api_text,
+                "API response arrays must be checked before indexing.")
+        if "sendSynchronousRequest" in api_text:
+            warn("API calls still use synchronous NSURLConnection on background queues; cancellation/progress handling remains future work.")
+
+    api_helper = ROOT / "ChatGPT" / "Classes" / "API" / "CGAPIHelper.m"
+    if api_helper.is_file():
+        helper_source = api_helper.read_text(encoding="utf-8", errors="replace")
+        require("contentValue isKindOfClass:[NSString class]" in helper_source,
+                "Text response conversion should validate assistant content before measuring it.")
+        require("decodedImage == nil" in helper_source,
+                "Image response conversion should reject invalid Base64/image payloads.")
+
     helper_header = ROOT / "ChatGPT" / "Classes" / "API" / "CGAPIHelper.h"
     if helper_header.is_file():
         helper_text = helper_header.read_text(encoding="utf-8", errors="replace")
