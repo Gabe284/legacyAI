@@ -15,7 +15,7 @@
 
 // Prepare a photo-sized JPEG for the legacy device/API path. Limiting the
 // longest edge reduces CPU, memory and Base64 payload costs on the iPhone 4S.
-static NSData *CGJPEGDataForLegacyUpload(UIImage *image) {
+static UIImage *CGResizedImageForLegacyUpload(UIImage *image) {
     if (![image isKindOfClass:[UIImage class]]) {
         return nil;
     }
@@ -45,11 +45,7 @@ static NSData *CGJPEGDataForLegacyUpload(UIImage *image) {
 
     UIImage *resizedImage = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
-
-    if (resizedImage == nil) {
-        return nil;
-    }
-    return UIImageJPEGRepresentation(resizedImage, 0.72f);
+    return resizedImage;
 }
 
 @implementation CGChatViewController
@@ -338,7 +334,10 @@ static NSData *CGJPEGDataForLegacyUpload(UIImage *image) {
 
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             @autoreleasepool {
-                NSData *jpegData = CGJPEGDataForLegacyUpload(imageToUpload);
+                UIImage *resizedImage = CGResizedImageForLegacyUpload(imageToUpload);
+                NSData *jpegData = (resizedImage != nil)
+                    ? UIImageJPEGRepresentation(resizedImage, 0.72f)
+                    : nil;
                 NSString *encodedImage = (jpegData.length > 0)
                     ? [jpegData base64EncodedString]
                     : nil;
@@ -350,7 +349,9 @@ static NSData *CGJPEGDataForLegacyUpload(UIImage *image) {
                     self.inputField.userInteractionEnabled = YES;
 
                     if (encodedImage.length > 0) {
-                        // CGAPICommunicator serializes this as image/jpeg.
+                        // Store the reduced preview too, so the full-size source
+                        // image can be released after this completion block.
+                        ownMessage.imageAttachment = resizedImage;
                         ownMessage.imageHash = encodedImage;
                     } else {
                         ownMessage.imageAttachment = nil;
