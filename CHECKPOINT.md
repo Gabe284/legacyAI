@@ -112,3 +112,33 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 | GitHub Actions and caches | Not implemented |
 | ARMv7 IPA artifact | Not built |
 | iPhone 4S installation/runtime test | Not performed |
+
+
+## CI pipeline added — 2026-12-19
+
+Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit script, build documentation, and Dependabot configuration committed immediately after it.
+
+- Added `.github/workflows/legacy-build.yml`: GitHub-hosted Linux static audit on pushes to `master` and pull requests targeting `master`.
+- Added `scripts/audit_legacy.py`: validates checked-in property lists and expected iPhone/ARMv7 project configuration, and surfaces known unresolved risks as warnings.
+- Added a manual-only ARMv7 IPA job for a dedicated macOS runner labeled `legacy-xcode13-armv7`. It refuses Xcode 14 or later, builds Release with code signing disabled, verifies the ARMv7 executable and minimum OS, packages an IPA, and uploads SHA-256/build manifest files.
+- Added an Xcode DerivedData cache keyed by OS, Xcode version, iPhoneOS SDK version, and source/project content.
+- Added `BUILDING.md` with runner registration, dispatch, cache, artifact, and security guidance; added weekly GitHub Actions Dependabot updates.
+
+**Security boundary:** the privileged macOS job only runs after an explicit `workflow_dispatch` from `master`; pull-request code never runs on that runner. Configure the `legacy-macos-build` environment with reviewer approval and a `master` branch rule before using it. GitHub strongly cautions against self-hosted runners on public repositories; this manual gate reduces but does not eliminate risk.
+
+**Not yet verified:** no self-hosted runner has been registered or run in this task. The workflow and static audit files are committed, but there is no successful Actions run, no IPA artifact, no proof that the project compiles with the selected legacy Xcode, and no iPhone 4S runtime test. The current XCTest placeholder remains; the workflow intentionally does not run the test target.
+
+The audit script is also expected to warn about the known image encoding/request-ordering issue, the plain-HTTP optional update-check endpoint, and the template XCTest failure. Those remain release blockers rather than being suppressed.
+
+## Updated verification status
+
+| Item | Status |
+|---|---|
+| GitHub Actions source/plist audit | Added; first run pending |
+| ARMv7 macOS IPA build job | Added; requires labeled legacy-Xcode runner and manual dispatch |
+| DerivedData cache | Configured; cache hit unverified until first rerun |
+| Build instructions and runner security guidance | Documented |
+| ARMv7 IPA artifact | Not built |
+| Image upload ordering/MIME handling | Known bug; not fixed in this checkpoint |
+| API response validation and timeout handling | Not implemented |
+| Physical iPhone 4S testing | Not performed |
