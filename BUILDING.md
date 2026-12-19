@@ -32,7 +32,7 @@ The workflow refuses Xcode 14 or later, builds the `ChatGPT` target as Release f
 3. In **Actions → Legacy iOS build → Run workflow**, choose `master` and enable `build_legacy_ipa`.
 4. Retrieve the artifact from the completed workflow run. The artifact expires after 14 days.
 
-The DerivedData cache is keyed by runner OS, Xcode version, iPhoneOS SDK version, and project/source content. It contains build intermediates only—not signing identities, provisioning profiles, API keys, or release credentials.
+The DerivedData cache is keyed by runner OS/architecture, Xcode version, iPhoneOS SDK version, and project/source content. It contains build intermediates only—not signing identities, provisioning profiles, API keys, or release credentials.
 
 ## Self-hosted runner security
 
