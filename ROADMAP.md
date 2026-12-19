@@ -12,6 +12,43 @@ The list is ordered roughly from **small, high-value improvements** to larger an
 - Make advanced features optional and degrade gracefully on older iOS releases, slower CPUs, and low-memory devices.
 - Keep API credentials out of logs and exported conversation files.
 
+## Core engineering requirement — resource-aware legacy-device support
+
+legacyAI must remain usable on devices with very different hardware budgets. Treat memory, storage, CPU, GPU, network bandwidth, display dimensions, and iOS version as first-class constraints—not as late-stage optimization.
+
+### Device capability profiles
+
+- [ ] Define and maintain a tested device matrix based on actual capabilities: CPU architecture, available RAM class, GPU/API capability, screen size and scale, storage constraints, and supported iOS version.
+- [ ] Group devices into practical build profiles rather than generating redundant packages for every model number. Each profile should state its supported device identifiers, minimum OS, architecture(s), included assets, and enabled capabilities.
+- [ ] Keep an explicit compatibility profile for the iPhone 4S (iPhone4,1; ARMv7; iOS 9.3.6) and test on real hardware.
+- [ ] Detect runtime capabilities where possible; do not rely only on marketing model names. Disable or simplify expensive features when memory, graphics capability, or OS support is insufficient.
+
+### Runtime efficiency requirements
+
+- [ ] **RAM:** use bounded image caches, downsample images to displayed size, release temporary data promptly, paginate/lazily load conversation history, and avoid keeping entire large attachments or transcripts in memory.
+- [ ] **CPU:** keep network, parsing, persistence, and expensive formatting off the main thread; reuse table cells; avoid repeated whole-transcript rendering; use bounded retries and timeouts.
+- [ ] **GPU:** prefer lightweight UIKit rendering; keep blur, transparency, animated effects, and large compositing surfaces optional; avoid decoding full-resolution images just to show thumbnails.
+- [ ] **Storage:** store conversations incrementally, enforce configurable cache/attachment limits, clean temporary files, compress exported archives, and avoid bundling model weights or unnecessary assets in the base app.
+- [ ] **Bandwidth:** keep API payloads proportionate, resize/compress images before upload, avoid sending redundant conversation history where provider semantics permit, and provide clear progress/failure handling for slow connections.
+- [ ] **Display:** support the actual screen sizes, pixel scales, orientations, safe layout areas, and text sizes of supported devices. Use responsive layouts and appropriately sized assets rather than assuming a modern iPhone screen.
+- [ ] **Graceful degradation:** advanced rendering, image features, tool integrations, and other costly capabilities must be optional and fail closed when unsupported; basic text chat should remain lightweight.
+
+### Device-specific IPA build and packaging
+
+- [ ] Create a reproducible build script, planned path: `scripts/build-ipas.sh`, driven by a checked-in device-profile manifest (planned path: `build/device-profiles.json`).
+- [ ] Generate a separate Release IPA for each supported hardware profile, with only the required CPU architecture(s), assets, resources, and capability flags for that profile.
+- [ ] Include an ARMv7 legacy profile for the iPhone 4S / iOS 9.3.6. Add newer profiles only when the build toolchain and source actually support them.
+- [ ] Exclude debug symbols, development-only resources, unused localizations, unused image variants, and other non-runtime files from distributable packages. Keep symbols separately for crash diagnosis.
+- [ ] Package each built `.app` into a correctly structured `Payload/*.app` IPA, using reproducible naming such as `legacyAI-iPhone4s-armv7-ios9.ipa`.
+- [ ] Produce a release manifest containing profile name, supported device identifiers, minimum iOS version, architectures, build/version number, compressed IPA size, and SHA-256 checksum.
+- [ ] Verify every artifact before publishing: inspect the IPA contents, confirm its executable architecture(s), check its minimum OS and bundle metadata, ensure required assets are present, and reject an artifact that exceeds its profile's size budget.
+- [ ] Publish per-profile artifacts separately in GitHub Releases so users download only the package intended for their device. Retain a combined source release for developers.
+- [ ] Measure both compressed IPA download size and installed/uncompressed app footprint. Smaller transfer archives do not automatically mean lower runtime RAM usage or lower installed size.
+- [ ] Do not generate one build per exact model when multiple models can safely share a profile. Device-specific builds should remove genuinely unnecessary content, not multiply maintenance or break compatibility.
+- [ ] Keep signing separate from compilation/packaging where appropriate: provide a clearly documented unsigned build for compatible jailbreak workflows and a properly signed route where distribution requirements demand it.
+
+**Current project baseline:** the checked-in Xcode project currently specifies `IPHONEOS_DEPLOYMENT_TARGET = 5.0`, `TARGETED_DEVICE_FAMILY = 1` (iPhone), and `VALID_ARCHS = "armv7 armv7s"`. These settings need to be verified against the actual supported device/OS matrix and available Xcode toolchains; they do not by themselves prove that every listed combination builds or runs correctly.
+
 ## Priority 1 — quick, user-visible improvements
 
 These should be investigated first because they improve everyday use without requiring a new inference engine.
