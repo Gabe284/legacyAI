@@ -10,7 +10,47 @@
 
 @interface CGChatViewController ()
 @property (nonatomic, strong) NSMutableArray *displayRows;
+@property (nonatomic, assign) BOOL preparingAttachment;
 @end
+
+// Prepare a photo-sized JPEG for the legacy device/API path. Limiting the
+// longest edge reduces CPU, memory and Base64 payload costs on the iPhone 4S.
+static NSData *CGJPEGDataForLegacyUpload(UIImage *image) {
+    if (![image isKindOfClass:[UIImage class]]) {
+        return nil;
+    }
+
+    CGSize sourceSize = CGSizeMake(image.size.width * image.scale,
+                                   image.size.height * image.scale);
+    if (sourceSize.width <= 0.0 || sourceSize.height <= 0.0) {
+        return nil;
+    }
+
+    CGFloat maxDimension = 1280.0;
+    CGFloat reduction = MIN(1.0, maxDimension / MAX(sourceSize.width, sourceSize.height));
+    CGSize targetSize = CGSizeMake(MAX(1.0, round(sourceSize.width * reduction)),
+                                   MAX(1.0, round(sourceSize.height * reduction)));
+
+    UIGraphicsBeginImageContextWithOptions(targetSize, YES, 1.0);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (context == NULL) {
+        UIGraphicsEndImageContext();
+        return nil;
+    }
+
+    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+    [[UIColor whiteColor] setFill];
+    UIRectFill(CGRectMake(0.0, 0.0, targetSize.width, targetSize.height));
+    [image drawInRect:CGRectMake(0.0, 0.0, targetSize.width, targetSize.height)];
+
+    UIImage *resizedImage = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+
+    if (resizedImage == nil) {
+        return nil;
+    }
+    return UIImageJPEGRepresentation(resizedImage, 0.72f);
+}
 
 @implementation CGChatViewController
 
@@ -224,83 +264,116 @@
 
 
 - (IBAction)send:(id)sender {
+    // Keep a second send from racing an attachment that is still being encoded.
+    if (self.preparingAttachment) {
+        return;
+    }
+
     NSString *trimmedText = [self.inputField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    
+
     NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"\\b(draw|illustrate|generate an image|generate an|generate me an image|image of|create a picture of|show me an image of)\\b"
                                                                            options:NSRegularExpressionCaseInsensitive
                                                                              error:nil];
     NSRange range = NSMakeRange(0, [trimmedText length]);
     NSUInteger matches = [regex numberOfMatchesInString:trimmedText options:0 range:range];
-    
-    
-    //now for ruling out
+
     if (trimmedText.length == 0) {
         [self.inputField resignFirstResponder];
         return;
     }
-    
+
     if (trimmedText.length < 3) {
         [CGAPIHelper alert:@"Too short" withMessage:@"For the sake of preserving your API Credit, you should ask the AI questions that are longer than three characters."];
         return;
     }
-    
+
     CGMessage *ownMessage = CGMessage.new;
-    
+
     NSString *username = [[NSUserDefaults standardUserDefaults] objectForKey:@"username"];
     NSString *tmpDirectory = NSTemporaryDirectory();
     NSString *filePath = [tmpDirectory stringByAppendingPathComponent:@"avatar.png"];
-    UIImage *image = [UIImage imageWithContentsOfFile:filePath];
-    
+    UIImage *avatarImage = [UIImage imageWithContentsOfFile:filePath];
+
     ownMessage.author = (username.length >= 3) ? username : @"You";
-    if(VERSION_MIN(@"7.0")) {
-        ownMessage.avatar = image ?: [UIImage imageNamed:@"iOS7DefaultUserAvatar"];
+    if (VERSION_MIN(@"7.0")) {
+        ownMessage.avatar = avatarImage ?: [UIImage imageNamed:@"iOS7DefaultUserAvatar"];
     } else {
-        ownMessage.avatar = image ?: [UIImage imageNamed:@"defaultUserAvatar"];
+        ownMessage.avatar = avatarImage ?: [UIImage imageNamed:@"defaultUserAvatar"];
     }
     ownMessage.role = @"user";
     ownMessage.content = trimmedText;
-    ownMessage.type = 1; // User message type
+    ownMessage.type = 1;
     ownMessage.imageHash = nil;
     ownMessage.imageAttachment = nil;
-    
 
-    if (self.attachmentImage.image != nil) {
-        NSData *imageData = UIImagePNGRepresentation(self.attachmentImage.image);
-        if (imageData) {
-            ownMessage.imageAttachment = self.attachmentImage.image;
-
-            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                NSString *encodedImage = [imageData base64EncodedString];
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    ownMessage.imageHash = encodedImage;
-                });
-            });
-        }
+    UIImage *imageToUpload = self.attachmentImage.image;
+    if (imageToUpload != nil) {
+        ownMessage.imageAttachment = imageToUpload;
     }
-    
+
     float contentWidth = UIScreen.mainScreen.bounds.size.width - 63;
     CGSize textSize = [ownMessage.content sizeWithFont:[UIFont systemFontOfSize:15]
                                      constrainedToSize:CGSizeMake(contentWidth, MAXFLOAT)
                                          lineBreakMode:NSLineBreakByWordWrapping];
     ownMessage.contentHeight = textSize.height + 50;
-    
+
     [self.messages addObject:ownMessage];
     [self rebuildDisplayRows];
     [self.chatTableView reloadData];
-    
+
+    // Snapshot the array so another UI operation cannot mutate the collection
+    // while the network worker is serializing it.
+    NSMutableArray *messagesForRequest = [self.messages mutableCopy];
+
     if (matches > 0) {
-        // Route to image generation API (e.g., DALL·E)
+        // Route to image generation API (e.g., DALL·E).
         [CGAPICommunicator createImageGenerationWithContent:trimmedText];
+    } else if (imageToUpload != nil) {
+        // Complete image encoding before the API snapshots imageHash. The old
+        // code started the request immediately, which could silently omit it.
+        self.preparingAttachment = YES;
+        self.sendButton.enabled = NO;
+        self.photoButton.enabled = NO;
+        self.inputField.userInteractionEnabled = NO;
+
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            @autoreleasepool {
+                NSData *jpegData = CGJPEGDataForLegacyUpload(imageToUpload);
+                NSString *encodedImage = (jpegData.length > 0)
+                    ? [jpegData base64EncodedString]
+                    : nil;
+
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    self.preparingAttachment = NO;
+                    self.sendButton.enabled = YES;
+                    self.photoButton.enabled = YES;
+                    self.inputField.userInteractionEnabled = YES;
+
+                    if (encodedImage.length > 0) {
+                        // CGAPICommunicator serializes this as image/jpeg.
+                        ownMessage.imageHash = encodedImage;
+                    } else {
+                        ownMessage.imageAttachment = nil;
+                        [self rebuildDisplayRows];
+                        [self.chatTableView reloadData];
+                        [CGAPIHelper alert:@"Image unavailable"
+                               withMessage:@"The selected photo could not be prepared. Your text message will still be sent without the image."];
+                    }
+
+                    [CGAPICommunicator createChatCompletionwithContent:messagesForRequest];
+                });
+            }
+        });
     } else {
-        [CGAPICommunicator createChatCompletionwithContent:self.messages];
+        [CGAPICommunicator createChatCompletionwithContent:messagesForRequest];
     }
-    
+
     self.inputField.text = @"";
     self.inputFieldPlaceholder.hidden = NO;
     [self removeAttachment];
     [self slideDownTypeView];
     self.attachmentImage.image = nil;
-    
+
     if (self.viewingPresentTime) {
         [self.chatTableView setContentOffset:CGPointMake(0, self.chatTableView.contentSize.height - self.chatTableView.frame.size.height) animated:YES];
     }
