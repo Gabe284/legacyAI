@@ -114,6 +114,17 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 | iPhone 4S installation/runtime test | Not performed |
 
 
+
+
+## Source reliability fixes — 2026-12-19
+
+- Commit [`444fb72`](https://github.com/Gabe284/legacyAI/commit/444fb7265907a94abc50d0182e56a0ed0e836789): corrected the image-upload race. The chat request now begins only after the image data is ready, and the message array is shallow-copied before dispatch.
+- Commit [`a5f4f03`](https://github.com/Gabe284/legacyAI/commit/a5f4f034dffaa861862e7270e1f7e1bb89e15c0f): photo attachments are resized off the main thread to a maximum 1280-pixel edge, JPEG-encoded at quality 0.72, and then Base64-encoded. The in-chat preview is replaced by the reduced image to reduce retained image memory. Transparency is flattened onto white; PNG/alpha preservation is not implemented.
+- Commit [`3493a17`](https://github.com/Gabe284/legacyAI/commit/3493a17e96d9c5f8f69ab883b7e7a7d447a0957c): disabled the optional update checker by default because its configured endpoint uses plain HTTP. The old URL remains in the source for reference but is not contacted unless the macro is deliberately re-enabled.
+- Commit [`a371f0d`](https://github.com/Gabe284/legacyAI/commit/a371f0dd0137ed5f4c9b76e5c20513d7e3d1aeb0): removed `clean` from the cached Xcode build invocation so restored DerivedData can support incremental builds rather than being deleted at the start of every build.
+
+These source changes have not yet been compiled with a legacy Xcode or tested against the live API/device. The hosted audit is a static check, not proof of runtime correctness.
+
 ## CI pipeline added — 2026-12-19
 
 Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit script, build documentation, and Dependabot configuration committed immediately after it.
@@ -126,19 +137,19 @@ Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit sc
 
 **Security boundary:** the privileged macOS job only runs after an explicit `workflow_dispatch` from `master`; pull-request code never runs on that runner. Configure the `legacy-macos-build` environment with reviewer approval and a `master` branch rule before using it. GitHub strongly cautions against self-hosted runners on public repositories; this manual gate reduces but does not eliminate risk.
 
-**Not yet verified:** no self-hosted runner has been registered or run in this task. The workflow and static audit files are committed, but there is no successful Actions run, no IPA artifact, no proof that the project compiles with the selected legacy Xcode, and no iPhone 4S runtime test. The current XCTest placeholder remains; the workflow intentionally does not run the test target.
+**Verification status:** the GitHub-hosted source/plist audit has completed successfully (run [50471849529](https://github.com/Gabe284/legacyAI/actions/runs/50471849529)). The privileged macOS IPA job was skipped on push as designed. No self-hosted macOS runner has been registered or manually dispatched, so there is still no IPA artifact, proof that the Xcode target compiles, or iPhone 4S runtime test. The current XCTest placeholder remains; the workflow intentionally does not run the test target.
 
-The image upload ordering and MIME mismatch have since been fixed in code. The default plain-HTTP update check has also been disabled. The audit should continue to surface the template XCTest failure and any remaining unlinked legacy cURL source as warnings; the source code and update-check behavior still need a full release review.
+The image upload ordering and MIME mismatch have since been fixed in code, and the default plain-HTTP update check has been disabled. The hosted audit has passed. It should continue to surface the template XCTest failure and any remaining unlinked legacy cURL source as warnings; the old source should be removed only after confirming no build configuration or compatibility path still needs it.
 
 ## Updated verification status
 
 | Item | Status |
 |---|---|
-| GitHub Actions source/plist audit | Added; first run pending |
+| GitHub Actions source/plist audit | Added; hosted run passed (latest changes pending another run) |
 | ARMv7 macOS IPA build job | Added; requires labeled legacy-Xcode runner and manual dispatch |
 | DerivedData cache | Configured; cache hit unverified until first rerun |
 | Build instructions and runner security guidance | Documented |
 | ARMv7 IPA artifact | Not built |
-| Image upload ordering/MIME handling | Implemented with resized JPEG; API/device verification pending |
+| Image upload ordering/MIME handling | Implemented with resized JPEG (1280 px max edge, quality 0.72); API/device verification pending |
 | API response validation and timeout handling | Not implemented |
 | Physical iPhone 4S testing | Not performed |
