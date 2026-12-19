@@ -89,6 +89,17 @@ These ideas are especially notable in CubicLM and could make legacyAI more than 
 
 These are valuable, but they need more design, compatibility testing, and security review.
 
+- [ ] **Optional jailbreak automation bridge (Siri Shortcuts MCP-inspired)**
+  - Reference: [mcp-server-siri-shortcuts](https://github.com/dvcrn/mcp-server-siri-shortcuts). This is a macOS MCP server, not an iOS jailbreak tweak: it uses the macOS `shortcuts` CLI to list shortcuts, open them, run them with text/file input, and optionally publish each shortcut as a dynamically named MCP tool.
+  - Build a separate, opt-in jailbreak companion for supported legacy iOS versions. The regular App Store-style app must continue to work without a jailbreak.
+  - Discover and expose only user-enabled device actions as individually named tools (for example, launch an app, invoke a configured Activator action, or run a trusted local automation). Do not expose an unrestricted shell.
+  - Support typed input and structured output where possible; return a clear success/error result to the assistant.
+  - Provide a management screen to list, enable, disable, rename, and test exposed actions. Keep action discovery separate from action execution.
+  - Require explicit user confirmation for sensitive or disruptive actions. Use a strict allowlist, per-action permissions, rate limits, and an audit log.
+  - Keep the bridge local-only by default. Require pairing/authentication and encrypted transport before allowing LAN access; never expose an unauthenticated listener to Wi-Fi or the internet.
+  - Implement against documented or well-understood jailbreak APIs and isolate OS-version-specific adapters. iOS 9.3.6 predates Apple's Shortcuts app integration, so this should be a native jailbreak automation bridge rather than an assumption that the macOS `shortcuts` CLI or modern iOS Shortcuts framework exists on-device.
+  - Treat this as a separate advanced milestone after provider profiles and basic tool permissions are stable.
+
 - [ ] **Tool calling and MCP-style integrations**
   - Add a permission/preview screen before enabling an external tool.
   - Show exactly which tools are available to the model.
