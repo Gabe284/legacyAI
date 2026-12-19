@@ -9,7 +9,7 @@
 #import "CGChatViewController.h"
 
 @interface CGChatViewController ()
-
+@property (nonatomic, strong) NSMutableArray *displayRows;
 @end
 
 @implementation CGChatViewController
@@ -45,6 +45,14 @@
     self.chatTableView.delegate = self;
     self.chatTableView.dataSource = self;
     self.messages = [NSMutableArray array];
+    self.displayRows = [NSMutableArray array];
+
+    // Register once. Registering the same nibs in cellForRowAtIndexPath
+    // repeats work during scrolling and cell reuse.
+    [self.chatTableView registerNib:[UINib nibWithNibName:@"CGChatTableCell" bundle:nil] forCellReuseIdentifier:@"Message Cell"];
+    [self.chatTableView registerNib:[UINib nibWithNibName:@"CGAuthorChatTableCell" bundle:nil] forCellReuseIdentifier:@"Author Cell"];
+    [self.chatTableView registerNib:[UINib nibWithNibName:@"CGImageAttachment" bundle:nil] forCellReuseIdentifier:@"Image Cell"];
+    [self.chatTableView registerNib:[UINib nibWithNibName:@"CGAImageAttachment" bundle:nil] forCellReuseIdentifier:@"AImage Cell"];
 
     bool firstLaunch = [[NSUserDefaults standardUserDefaults] boolForKey:@"firstLaunch"];
     if(firstLaunch == NO) {
@@ -115,6 +123,7 @@
     CGMessage *Response = notification.object;
     [self slideUpTypeView];
     [self.messages addObject:Response];
+    [self rebuildDisplayRows];
     [self.chatTableView reloadData];
     if(self.viewingPresentTime)
         [self.chatTableView setContentOffset:CGPointMake(0, self.chatTableView.contentSize.height - self.chatTableView.frame.size.height) animated:YES];
@@ -146,6 +155,7 @@
 - (void)loadChat:(NSMutableArray *)messages withUUID:(NSString *)uuid {
     self.messages = nil;
     self.messages = messages;
+    [self rebuildDisplayRows];
     
     [[NSUserDefaults standardUserDefaults] setBool:NO forKey:@"aFL"];
     self.welcomeView.alpha = 0.0; // Fade out
@@ -186,6 +196,7 @@
    
     [self setCurrentConversationUniqueID:nil];
     self.messages = NSMutableArray.new;
+    [self rebuildDisplayRows];
     [self.chatTableView reloadData];
     self.done = NO;
 }
@@ -274,6 +285,7 @@
     ownMessage.contentHeight = textSize.height + 50;
     
     [self.messages addObject:ownMessage];
+    [self rebuildDisplayRows];
     [self.chatTableView reloadData];
     
     if (matches > 0) {
@@ -372,8 +384,12 @@
     
     UIImage* originalImage = [info objectForKey:UIImagePickerControllerEditedImage];
     if (!originalImage) originalImage = [info objectForKey:UIImagePickerControllerOriginalImage];
-    if (!originalImage) originalImage = [info objectForKey:UIImagePickerControllerCropRect];
-    
+    // UIImagePickerControllerCropRect is an NSValue, not a UIImage.
+    if (![originalImage isKindOfClass:[UIImage class]]) {
+        [CGAPIHelper alert:@"Image unavailable" withMessage:@"The selected image could not be loaded. Please choose another image."];
+        return;
+    }
+
     self.attachmentImage.image = originalImage;
     self.attachmentView.hidden = NO;
     [UIView animateWithDuration:0.33 animations:^{
@@ -482,158 +498,139 @@
     return self.messages.count;
 }
 
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    NSInteger rowCount = 0;
+- (void)rebuildDisplayRows {
+    NSMutableArray *rows = [NSMutableArray arrayWithCapacity:self.messages.count];
     for (CGMessage *message in self.messages) {
-        rowCount++;
+        [rows addObject:@{@"message": message, @"isImage": @NO}];
         if (message.imageAttachment != nil) {
-            rowCount++;
+            [rows addObject:@{@"message": message, @"isImage": @YES}];
         }
     }
-    return rowCount;
+    self.displayRows = rows;
+}
+
+- (void)ensureTapGestureOnView:(UIView *)view {
+    for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
+        if ([recognizer isKindOfClass:[UITapGestureRecognizer class]]) {
+            return;
+        }
+    }
+
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tappedImage:)];
+    tap.numberOfTapsRequired = 1;
+    view.userInteractionEnabled = YES;
+    [view addGestureRecognizer:tap];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.displayRows.count;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSInteger messageIndex = 0;
-    
-    for (NSInteger i = 0; i < self.messages.count; i++) {
-        CGMessage *message = self.messages[i];
-        
-        if (indexPath.row == messageIndex) {
-            if (message.type == 2) {
-                [tableView registerNib:[UINib nibWithNibName:@"CGChatTableCell" bundle:nil] forCellReuseIdentifier:@"Message Cell"];
-                CGChatTableCell* cell = [tableView dequeueReusableCellWithIdentifier:@"Message Cell"];
-
-                [cell.authorLabel setText:message.author];
-
-                if (VERSION_MIN(@"6.0")) {
-                    [cell configureWithMessage:message.content];
-                    cell.iOS7Separator.hidden = YES;
-                } else {
-                    [cell.contentTextView setText:message.content];
-                }
-                
-                if(VERSION_MIN(@"7.0")) {
-                    [cell.contentView setBackgroundColor:[UIColor colorWithWhite:0.96 alpha:1.0]];
-                    [cell.separator setImage:nil];
-                    cell.iOS7Separator.hidden = NO;
-                    
-                }
-                
-                [cell.contentTextView setHeight:[cell.contentTextView sizeThatFits:CGSizeMake(cell.contentTextView.width, MAXFLOAT)].height];
-                
-                [cell.avatar setImage:message.avatar];
-                cell.avatar.layer.cornerRadius = cell.avatar.frame.size.width / 6.0;
-                cell.avatar.layer.masksToBounds = YES;
-                
-                cell.separator.hidden = (indexPath.row == 0);
-                return cell;
-            } else if (message.type == 1) {
-                [tableView registerNib:[UINib nibWithNibName:@"CGAuthorChatTableCell" bundle:nil] forCellReuseIdentifier:@"Author Cell"];
-                CGAuthorTableCell* cell = [tableView dequeueReusableCellWithIdentifier:@"Author Cell"];
-                [cell.authorLabel setText:message.author];
-                
-                [cell.contentTextView setText:message.content];
-                
-                [cell.contentTextView setHeight:[cell.contentTextView sizeThatFits:CGSizeMake(cell.contentTextView.width, MAXFLOAT)].height];
-                if(VERSION_MIN(@"7.0")) {
-                    [cell.contentView setBackgroundColor:[UIColor colorWithWhite:0.98 alpha:1.0]];
-                    
-                    [cell.aOverlay setImage:[UIImage imageNamed:@"iOS7AvatarOverlay"]];
-                    [cell.separator setImage:nil];
-                    cell.iOS7Separator.hidden = (indexPath.row == 0);
-                } else {
-                    cell.iOS7Separator.hidden = YES;
-                }
-                
-                [cell.avatar setImage:message.avatar];
-                cell.aOverlay.layer.cornerRadius = cell.aOverlay.frame.size.width / 6.0;
-                cell.avatar.layer.cornerRadius = cell.avatar.frame.size.width / 6.0;
-                cell.avatar.layer.masksToBounds = YES;
-                
-                cell.separator.hidden = (indexPath.row == 0);
-                return cell;
-            }
-        }
-        
-        messageIndex++; // Move to the next row
-        
-        
-        //IMAGE THING
-        if (message.imageAttachment != nil) {
-            if (indexPath.row == messageIndex) {
-                if(message.type == 1) {
-                    [tableView registerNib:[UINib nibWithNibName:@"CGImageAttachment" bundle:nil] forCellReuseIdentifier:@"Image Cell"];
-                    CGImageAttachment *imageCell = [tableView dequeueReusableCellWithIdentifier:@"Image Cell"];
-                    imageCell.thumbnail.layer.cornerRadius = 10;
-                    imageCell.thumbnail.layer.masksToBounds = YES;
-                    imageCell.thumbnail.clipsToBounds = YES;
-                    imageCell.thumbnail.contentMode = UIViewContentModeScaleAspectFill;
-                    
-                    if(VERSION_MIN(@"7.0")) {
-                        [imageCell.thumbMask setImage:[UIImage imageNamed:@"iOS7AttachmentCellMask"]];
-                    }
-                    
-                    [imageCell.thumbnail setImage:message.imageAttachment];
-                    UITapGestureRecognizer *singleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tappedImage:)];
-                    singleTap.numberOfTapsRequired = 1;
-                    imageCell.totalThumbView.userInteractionEnabled = YES;
-                    [imageCell.contentView setBackgroundColor:[UIColor colorWithWhite:0.98 alpha:1.0]];
-                    [imageCell.totalThumbView addGestureRecognizer:singleTap];
-                    return imageCell;
-                } else if(message.type == 2) {
-                    [tableView registerNib:[UINib nibWithNibName:@"CGAImageAttachment" bundle:nil] forCellReuseIdentifier:@"AImage Cell"];
-                    CGAImageAttachment *imageCell = [tableView dequeueReusableCellWithIdentifier:@"AImage Cell"];
-                    
-                    
-                    if(VERSION_MIN(@"7.0")) {
-                        [imageCell.thumbMask setImage:[UIImage imageNamed:@"iOS7AttachmentCellMask"]];
-                    }
-                    imageCell.thumbnail.layer.cornerRadius = 10;
-                    imageCell.thumbnail.layer.masksToBounds = YES;
-                    imageCell.thumbnail.clipsToBounds = YES;
-                    imageCell.thumbnail.contentMode = UIViewContentModeScaleAspectFill;
-                    [imageCell.contentView setBackgroundColor:[UIColor colorWithWhite:0.96 alpha:1.0]];
-                    [imageCell.thumbnail setImage:message.imageAttachment];
-                    
-                    UITapGestureRecognizer *singleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tappedImage:)];
-                    singleTap.numberOfTapsRequired = 1;
-                    imageCell.totalThumbView.userInteractionEnabled = YES;
-                    
-                    [imageCell.totalThumbView addGestureRecognizer:singleTap];
-                    return imageCell;
-                }
-            }
-            messageIndex++;
-        }
+    if (indexPath.row < 0 || indexPath.row >= self.displayRows.count) {
+        return nil;
     }
-    
+
+    NSDictionary *row = self.displayRows[indexPath.row];
+    CGMessage *message = row[@"message"];
+    BOOL isImageRow = [row[@"isImage"] boolValue];
+
+    if (!isImageRow) {
+        if (message.type == 2) {
+            CGChatTableCell *cell = [tableView dequeueReusableCellWithIdentifier:@"Message Cell"];
+            [cell.authorLabel setText:message.author];
+
+            if (VERSION_MIN(@"6.0")) {
+                [cell configureWithMessage:message.content];
+                cell.iOS7Separator.hidden = YES;
+            } else {
+                [cell.contentTextView setText:message.content];
+            }
+
+            if (VERSION_MIN(@"7.0")) {
+                [cell.contentView setBackgroundColor:[UIColor colorWithWhite:0.96 alpha:1.0]];
+                [cell.separator setImage:nil];
+                cell.iOS7Separator.hidden = NO;
+            }
+
+            [cell.contentTextView setHeight:[cell.contentTextView sizeThatFits:CGSizeMake(cell.contentTextView.width, MAXFLOAT)].height];
+            [cell.avatar setImage:message.avatar];
+            cell.avatar.layer.cornerRadius = cell.avatar.frame.size.width / 6.0;
+            cell.avatar.layer.masksToBounds = YES;
+            cell.separator.hidden = (indexPath.row == 0);
+            return cell;
+        } else if (message.type == 1) {
+            CGAuthorTableCell *cell = [tableView dequeueReusableCellWithIdentifier:@"Author Cell"];
+            [cell.authorLabel setText:message.author];
+            [cell.contentTextView setText:message.content];
+            [cell.contentTextView setHeight:[cell.contentTextView sizeThatFits:CGSizeMake(cell.contentTextView.width, MAXFLOAT)].height];
+
+            if (VERSION_MIN(@"7.0")) {
+                [cell.contentView setBackgroundColor:[UIColor colorWithWhite:0.98 alpha:1.0]];
+                [cell.aOverlay setImage:[UIImage imageNamed:@"iOS7AvatarOverlay"]];
+                [cell.separator setImage:nil];
+                cell.iOS7Separator.hidden = (indexPath.row == 0);
+            } else {
+                cell.iOS7Separator.hidden = YES;
+            }
+
+            [cell.avatar setImage:message.avatar];
+            cell.aOverlay.layer.cornerRadius = cell.aOverlay.frame.size.width / 6.0;
+            cell.avatar.layer.cornerRadius = cell.avatar.frame.size.width / 6.0;
+            cell.avatar.layer.masksToBounds = YES;
+            cell.separator.hidden = (indexPath.row == 0);
+            return cell;
+        }
+        return nil;
+    }
+
+    if (message.type == 1) {
+        CGImageAttachment *imageCell = [tableView dequeueReusableCellWithIdentifier:@"Image Cell"];
+        imageCell.thumbnail.layer.cornerRadius = 10;
+        imageCell.thumbnail.layer.masksToBounds = YES;
+        imageCell.thumbnail.clipsToBounds = YES;
+        imageCell.thumbnail.contentMode = UIViewContentModeScaleAspectFill;
+        if (VERSION_MIN(@"7.0")) {
+            [imageCell.thumbMask setImage:[UIImage imageNamed:@"iOS7AttachmentCellMask"]];
+        }
+        [imageCell.thumbnail setImage:message.imageAttachment];
+        [imageCell.contentView setBackgroundColor:[UIColor colorWithWhite:0.98 alpha:1.0]];
+        [self ensureTapGestureOnView:imageCell.totalThumbView];
+        return imageCell;
+    } else if (message.type == 2) {
+        CGAImageAttachment *imageCell = [tableView dequeueReusableCellWithIdentifier:@"AImage Cell"];
+        if (VERSION_MIN(@"7.0")) {
+            [imageCell.thumbMask setImage:[UIImage imageNamed:@"iOS7AttachmentCellMask"]];
+        }
+        imageCell.thumbnail.layer.cornerRadius = 10;
+        imageCell.thumbnail.layer.masksToBounds = YES;
+        imageCell.thumbnail.clipsToBounds = YES;
+        imageCell.thumbnail.contentMode = UIViewContentModeScaleAspectFill;
+        [imageCell.contentView setBackgroundColor:[UIColor colorWithWhite:0.96 alpha:1.0]];
+        [imageCell.thumbnail setImage:message.imageAttachment];
+        [self ensureTapGestureOnView:imageCell.totalThumbView];
+        return imageCell;
+    }
+
     return nil;
 }
-
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView{
 	self.viewingPresentTime = (scrollView.contentOffset.y >= scrollView.contentSize.height - scrollView.height - 10);
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSInteger messageIndex = 0;
-    
-    for (CGMessage *message in self.messages) {
-        if (indexPath.row == messageIndex) {
-            return message.contentHeight; // Height for text messages
-        }
-        messageIndex++;
-        
-        if (message.imageAttachment != nil) {
-            if (indexPath.row == messageIndex) {
-                return 140; // Fixed height for images
-            }
-            messageIndex++;
-        }
+    if (indexPath.row < 0 || indexPath.row >= self.displayRows.count) {
+        return 44.0;
     }
-    
-    return 44;
+
+    NSDictionary *row = self.displayRows[indexPath.row];
+    if ([row[@"isImage"] boolValue]) {
+        return 140.0;
+    }
+
+    CGMessage *message = row[@"message"];
+    return MAX(44.0, (CGFloat)message.contentHeight);
 }
 
 
