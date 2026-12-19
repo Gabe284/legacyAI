@@ -61,8 +61,8 @@ Apple documents that Xcode 14 removed 32-bit iOS build support and that iOS 10 w
 ### High priority
 
 1. **Image upload race — code-level fix committed:** `send:` now waits for background resizing/JPEG/Base64 preparation before starting the chat request, and sends a shallow snapshot of the message array. The full-size preview is replaced by a resized image (maximum edge 1280 px) once encoding succeeds. This has passed the hosted static audit but still needs API and physical iPhone 4S testing.
-2. **TLS and API validation:** after moving to Foundation networking, test the OpenAI endpoint on the actual device and validate status codes, malformed JSON, empty `choices`/`data` arrays, missing response fields, timeout behavior, and certificate-chain handling.
-3. **Remove unconditional failing test stub:** `ChatGPTTests/ChatGPTTests.m` contains `XCTFail(@"No implementation...")`. A test run currently fails by design; replace it with meaningful tests before enabling a mandatory test gate.
+2. **TLS/runtime verification:** API request code now validates HTTP status, JSON shape, provider errors, response arrays and decoded image payloads, with 60/120-second timeouts. Certificate-chain behavior, current API compatibility, cancellation and actual device connectivity remain unverified.
+3. **XCTest — meaningful tests added, not yet executed:** replaced the template failure with response-converter tests and corrected the test target's stale prefix-header path. Test-bundle compilation and execution still require a compatible Xcode test environment.
 4. **Build compatibility:** verify the target with the chosen legacy Xcode, SDK, and ARMv7 static dependencies. A project setting alone does not demonstrate that the app compiles or launches.
 
 ### Performance and reliability follow-ups
@@ -78,7 +78,7 @@ Apple documents that Xcode 14 removed 32-bit iOS build support and that iOS 10 w
 
 ## CI / build pipeline status
 
-**Not implemented at this checkpoint.** There is no `.github/workflows/` workflow, `scripts/build-ipas.sh`, or `build/device-profiles.json` in the repository tree.
+**Partially implemented.** `.github/workflows/legacy-build.yml` and `scripts/audit_legacy.py` now provide hosted static checks plus a manual-only legacy Mac ARMv7 IPA job. A separate reusable `scripts/build-ipas.sh` and `build/device-profiles.json` matrix are not yet implemented.
 
 Recommended split:
 
@@ -91,13 +91,13 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 
 ## Next actions
 
-1. Add focused tests for image resizing, JPEG serialization, and request ordering; verify attachment uploads against the API and on the iPhone 4S.
-2. Add defensive response parsing and networking timeouts/cancellation.
-3. Replace the placeholder XCTest failure with meaningful unit tests for row mapping, image serialization, and response parsing.
-4. Add the Actions workflow and cache-safe build pipeline with a protected/trusted macOS runner for the ARMv7 job.
-5. Build and inspect the first iPhone 4S IPA using a verified legacy toolchain.
-6. Install via the user's jailbreak workflow and test chat, image attachments, conversation persistence, TLS validation, memory use, and scrolling on the physical iPhone 4S.
-7. Measure compressed IPA size, installed footprint, peak memory, and representative network payload sizes before further optimization.
+1. Add tests around image resizing, JPEG payload construction and send ordering; execute the XCTest target on a compatible simulator/runner.
+2. Replace the remaining synchronous background `NSURLConnection` calls with cancellable asynchronous requests, and harden login/avatar networking.
+3. Migrate API-key storage from `NSUserDefaults` to Keychain with a safe one-time migration.
+4. Build and inspect the first iPhone 4S IPA on a configured legacy-Xcode Mac runner.
+5. Verify the current API models/endpoints, TLS certificate handling, and image uploads on the physical iPhone 4S.
+6. Move conversation persistence to a durable app-owned directory with migration from temporary JSON files; make image loading lazy and memory-bounded.
+7. Measure compressed IPA size, installed footprint, peak memory, and representative network payload sizes.
 
 ## Verification status
 
@@ -108,8 +108,8 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 | Removal of insecure custom cURL backend from target | Committed; runtime TLS still needs device testing |
 | Image upload ordering and JPEG MIME | Code-level fix committed; device/API verification pending |
 | Persistent conversation storage | Not implemented |
-| Meaningful XCTest coverage | Not implemented; placeholder test fails |
-| GitHub Actions and caches | Not implemented |
+| Meaningful XCTest coverage | Response-converter tests added; execution pending |
+| GitHub Actions and caches | Hosted audit passed; manual Mac IPA job awaits runner |
 | ARMv7 IPA artifact | Not built |
 | iPhone 4S installation/runtime test | Not performed |
 
@@ -126,6 +126,17 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 These source changes have not yet been compiled with a legacy Xcode or tested against the live API/device. The hosted audit is a static check, not proof of runtime correctness.
 
 
+
+
+
+## XCTest scaffold repaired — 2026-12-19
+
+- Commit [`3535614`](https://github.com/Gabe284/legacyAI/commit/35356140d81e00320e3a9fce759e118879d0b528): replaced the unconditional template `XCTFail` with seven tests covering valid text-message conversion, malformed/empty text responses, missing image data, non-string Base64 and invalid Base64.
+- Commit [`ca083a0`](https://github.com/Gabe284/legacyAI/commit/ca083a0f3c3da885d8f4a27b3fb9c69819f0ca53): fixed the test target's `GCC_PREFIX_HEADER`, which pointed to non-existent `ChatGPT/ChatGPT-Prefix.pch`; it now references the checked-in `ChatGPT/SupportingFiles/ChatGPT-Prefix.pch`.
+- Commit [`634e013`](https://github.com/Gabe284/legacyAI/commit/634e01396f9d06c3dcdbef754bb4f1113bbf64db): CI now fails if the placeholder test returns or these basic converter test cases disappear, and validates the test prefix-header path.
+- Hosted audit run [50472352587](https://github.com/Gabe284/legacyAI/actions/runs/50472352587) passed on commit `634e013`.
+
+The tests are source-authored but have **not** been compiled or run under XCTest. This checkpoint does not claim test runtime success.
 
 ## API request hardening — 2026-12-19
 
@@ -148,9 +159,9 @@ Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit sc
 
 **Security boundary:** the privileged macOS job only runs after an explicit `workflow_dispatch` from `master`; pull-request code never runs on that runner. Configure the `legacy-macos-build` environment with reviewer approval and a `master` branch rule before using it. GitHub strongly cautions against self-hosted runners on public repositories; this manual gate reduces but does not eliminate risk.
 
-**Verification status:** the GitHub-hosted source/plist audit has completed successfully (run [50471849529](https://github.com/Gabe284/legacyAI/actions/runs/50471849529)). The privileged macOS IPA job was skipped on push as designed. No self-hosted macOS runner has been registered or manually dispatched, so there is still no IPA artifact, proof that the Xcode target compiles, or iPhone 4S runtime test. The current XCTest placeholder remains; the workflow intentionally does not run the test target.
+**Verification status:** multiple GitHub-hosted source/plist audit runs have passed, most recently run [50472352587](https://github.com/Gabe284/legacyAI/actions/runs/50472352587). The privileged macOS IPA job was skipped on push as designed. No self-hosted macOS runner has been registered or manually dispatched, so there is still no IPA artifact, proof that the Xcode targets compile, or iPhone 4S runtime test. The workflow does not run XCTest yet.
 
-The image upload ordering and MIME mismatch have since been fixed in code, and the default plain-HTTP update check has been disabled. The hosted audit has passed. It should continue to surface the template XCTest failure and any remaining unlinked legacy cURL source as warnings; the old source should be removed only after confirming no build configuration or compatibility path still needs it.
+The image upload ordering and MIME mismatch have been fixed in code, the default plain-HTTP update check has been disabled, and response-converter tests have replaced the unconditional XCTest failure. The unlinked legacy cURL source remains for cleanup after confirming no build configuration or compatibility path still needs it.
 
 ## Updated verification status
 
