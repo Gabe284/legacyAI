@@ -125,6 +125,17 @@ The first packaged target should be an unsigned or appropriately jailbreak-insta
 
 These source changes have not yet been compiled with a legacy Xcode or tested against the live API/device. The hosted audit is a static check, not proof of runtime correctness.
 
+
+
+## API request hardening — 2026-12-19
+
+- Commit [`24f859c`](https://github.com/Gabe284/legacyAI/commit/24f859c3f72e265e5a6e08990bdf10e42d65ce2f): added explicit request timeouts (60 seconds for chat completions, 120 seconds for image generation), JSON root validation, HTTP status inspection, provider error extraction, and safe handling of missing/empty `choices` and `data` arrays.
+- Commit [`1869d7b`](https://github.com/Gabe284/legacyAI/commit/1869d7b23b69b00ea47f40a7784a0b1015624fb5): hardened the response conversion helpers themselves. Text conversion rejects malformed assistant message objects and non-string content; image conversion validates Base64 and decoded image data, with a safe fallback caption when `revised_prompt` is absent.
+- Commit [`5682c6c`](https://github.com/Gabe284/legacyAI/commit/5682c6c3345d6dd737242a441449b5bffd396525): the static audit now enforces request timeouts and response-shape checks, and verifies the converter guards.
+- Hosted audit run [50472212410](https://github.com/Gabe284/legacyAI/actions/runs/50472212410) passed for commit `5682c6c`. The manual macOS IPA job was skipped, as designed, because the event was a push rather than an approved manual dispatch.
+
+The API implementation still uses synchronous `NSURLConnection` calls on background queues. The timeouts bound waiting, but there is no cancellation token or true asynchronous progress model yet. This code has not been compiled by a legacy Xcode or exercised against the live API/on the physical phone.
+
 ## CI pipeline added — 2026-12-19
 
 Commit: `b24a1845bd8831c66bb7d492563acb3d91c83f59` (workflow), with the audit script, build documentation, and Dependabot configuration committed immediately after it.
@@ -145,11 +156,11 @@ The image upload ordering and MIME mismatch have since been fixed in code, and t
 
 | Item | Status |
 |---|---|
-| GitHub Actions source/plist audit | Added; hosted run passed (latest changes pending another run) |
+| GitHub Actions source/plist audit | Added; passed on latest audit-script commit (run 50472212410) |
 | ARMv7 macOS IPA build job | Added; requires labeled legacy-Xcode runner and manual dispatch |
 | DerivedData cache | Configured; cache hit unverified until first rerun |
 | Build instructions and runner security guidance | Documented |
 | ARMv7 IPA artifact | Not built |
 | Image upload ordering/MIME handling | Implemented with resized JPEG (1280 px max edge, quality 0.72); API/device verification pending |
-| API response validation and timeout handling | Not implemented |
+| API response validation and request timeouts | Code-level checks committed; live API/device verification pending |
 | Physical iPhone 4S testing | Not performed |
