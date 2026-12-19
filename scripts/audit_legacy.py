@@ -71,6 +71,10 @@ def main() -> int:
                 "No iOS deployment target was found.")
         require("/Users/" not in project_text,
                 "The Xcode project contains a machine-specific /Users/... path.")
+        require('GCC_PREFIX_HEADER = "ChatGPT/SupportingFiles/ChatGPT-Prefix.pch";' in project_text,
+                "Xcode targets should use the checked-in app prefix header.")
+        require('GCC_PREFIX_HEADER = "ChatGPT/ChatGPT-Prefix.pch";' not in project_text,
+                "The test target references a missing legacy prefix header path.")
 
         inactive_unsafe_references = (
             "NSURLConnection+FoundationCompletions.m in Sources",
@@ -84,8 +88,12 @@ def main() -> int:
 
     if TESTS.is_file():
         test_text = TESTS.read_text(encoding="utf-8", errors="replace")
-        if 'XCTFail(@"No implementation' in test_text:
-            warn("ChatGPTTests still contains the template XCTFail stub; do not enable XCTest as a required gate yet.")
+        require('XCTFail(@"No implementation' not in test_text,
+                "ChatGPTTests must not retain the template unconditional failure.")
+        require("testTextConverterCreatesAssistantMessage" in test_text,
+                "ChatGPTTests should include a valid text-conversion test.")
+        require("testImageConverterRejectsInvalidBase64" in test_text,
+                "ChatGPTTests should include invalid image Base64 coverage.")
 
     chat_controller = ROOT / "ChatGPT" / "Classes" / "View Controllers" / "Chat View" / "CGChatViewController.m"
     communicator = ROOT / "ChatGPT" / "Classes" / "API" / "CGAPICommunicator.m"
