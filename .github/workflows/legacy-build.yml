@@ -78,9 +78,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Library/Developer/Xcode/DerivedData/legacyAI
-          key: legacyAI-deriveddata-${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-ios-${{ steps.toolchain.outputs.ios_sdk_version }}-${{ hashFiles('ChatGPT.xcodeproj/project.pbxproj', 'ChatGPT/**/*') }}
+          key: legacyAI-deriveddata-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-ios-${{ steps.toolchain.outputs.ios_sdk_version }}-${{ hashFiles('ChatGPT.xcodeproj/project.pbxproj', 'ChatGPT/**/*') }}
           restore-keys: |
-            legacyAI-deriveddata-${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-ios-${{ steps.toolchain.outputs.ios_sdk_version }}-
+            legacyAI-deriveddata-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-ios-${{ steps.toolchain.outputs.ios_sdk_version }}-
 
       - name: Confirm ChatGPT target exists
         run: xcodebuild -project ChatGPT.xcodeproj -list
@@ -110,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           DERIVED_DATA="$HOME/Library/Developer/Xcode/DerivedData/legacyAI"
-          APP_PATH="$(find "$DERIVED_DATA/Build/Products" -type d -name ChatGPT.app -print -quit)"
+          APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/ChatGPT.app"
           if [[ -z "$APP_PATH" || ! -d "$APP_PATH" ]]; then
             echo "ChatGPT.app was not found in DerivedData." >&2
             exit 1
